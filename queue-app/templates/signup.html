@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Join the Queue</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f11;
+      --surface: #1a1a1f;
+      --border: #2e2e38;
+      --text: #f0eff6;
+      --muted: #7a7a8c;
+      --green: #3de87a;
+      --red: #ff5c5c;
+      --accent: #7c6af5;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 3rem 2.5rem;
+      width: 100%;
+      max-width: 420px;
+      text-align: center;
+    }
+
+    h1 {
+      font-family: 'DM Serif Display', serif;
+      font-size: 2rem;
+      margin-bottom: 0.4rem;
+      letter-spacing: -0.5px;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-bottom: 2rem;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 0.9rem 1.2rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text);
+      font-size: 1rem;
+      font-family: 'DM Sans', sans-serif;
+      outline: none;
+      transition: border-color 0.2s;
+      margin-bottom: 1rem;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+
+    .btn {
+      width: 100%;
+      padding: 0.9rem;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+
+    .btn:active { transform: scale(0.98); }
+    .btn:hover { opacity: 0.9; }
+
+    .btn-join {
+      background: var(--accent);
+      color: white;
+    }
+
+    .toggle-section {
+      display: none;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .toggle-section.visible { display: flex; }
+
+    .welcome {
+      font-size: 1.05rem;
+      color: var(--muted);
+    }
+
+    .welcome span {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .btn-hand {
+      font-size: 1.1rem;
+      padding: 1.1rem;
+      background: var(--green);
+      color: #0f0f11;
+      border: none;
+    }
+
+    .btn-hand.lowered {
+      background: var(--red);
+      color: white;
+    }
+
+    .btn-leave {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+      padding: 0.7rem;
+    }
+
+    .status-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--green);
+      margin-right: 8px;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .error { color: var(--red); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>✋ Queue</h1>
+    <p class="subtitle">Enter your name to join</p>
+
+    <!-- Sign up form -->
+    <div id="join-section">
+      <input type="text" id="name-input" placeholder="Your name..." autocomplete="off" />
+      <button class="btn btn-join" onclick="joinQueue()">Join Queue</button>
+      <p class="error" id="error-msg" style="margin-top:0.5rem"></p>
+    </div>
+
+    <!-- After joining -->
+    <div class="toggle-section" id="toggle-section">
+      <p class="welcome"><span class="status-dot"></span>You're in the queue, <span id="display-name"></span>!</p>
+      <button class="btn btn-hand" id="hand-btn" onclick="toggleHand()">
+        ✋ Raise Hand
+      </button>
+      <button class="btn btn-leave" onclick="leaveQueue()">Leave Queue</button>
+    </div>
+  </div>
+
+  <script>
+    let userToken = null;
+    let handRaised = false;
+
+    // Restore session if they come back to the page
+    window.addEventListener('load', () => {
+      const saved = localStorage.getItem('queue_token');
+      const savedName = localStorage.getItem('queue_name');
+      if (saved && savedName) {
+        userToken = saved;
+        showToggle(savedName, false);
+      }
+    });
+
+    async function joinQueue() {
+      const name = document.getElementById('name-input').value.trim();
+      if (!name) {
+        document.getElementById('error-msg').textContent = 'Please enter your name.';
+        return;
+      }
+
+      const res = await fetch('/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name })
+      });
+
+      const data = await res.json();
+      if (data.error) {
+        document.getElementById('error-msg').textContent = data.error;
+        return;
+      }
+
+      userToken = data.token;
+      localStorage.setItem('queue_token', userToken);
+      localStorage.setItem('queue_name', name);
+      showToggle(name, false);
+    }
+
+    function showToggle(name, raised) {
+      document.getElementById('join-section').style.display = 'none';
+      document.getElementById('display-name').textContent = name;
+      const section = document.getElementById('toggle-section');
+      section.classList.add('visible');
+      updateHandButton(raised);
+    }
+
+    async function toggleHand() {
+      const res = await fetch('/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: userToken })
+      });
+      const data = await res.json();
+      if (!data.error) {
+        handRaised = data.hand_raised;
+        updateHandButton(handRaised);
+      }
+    }
+
+    function updateHandButton(raised) {
+      handRaised = raised;
+      const btn = document.getElementById('hand-btn');
+      if (raised) {
+        btn.textContent = '✋ Lower Hand';
+        btn.classList.add('lowered');
+      } else {
+        btn.textContent = '✋ Raise Hand';
+        btn.classList.remove('lowered');
+      }
+    }
+
+    async function leaveQueue() {
+      if (!confirm('Are you sure you want to leave the queue?')) return;
+      await fetch('/leave', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: userToken })
+      });
+      localStorage.removeItem('queue_token');
+      localStorage.removeItem('queue_name');
+      location.reload();
+    }
+
+    document.getElementById('name-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') joinQueue();
+    });
+
+    // Poll server every 3 seconds to detect if admin lowered the hand remotely
+    setInterval(async () => {
+      if (!userToken) return;
+      try {
+        const res = await fetch('/status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: userToken })
+        });
+        const data = await res.json();
+        if (!data.error && typeof data.hand_raised === 'boolean') {
+          if (data.hand_raised !== handRaised) {
+            updateHandButton(data.hand_raised);
+          }
+        }
+      } catch (e) {}
+    }, 3000);
+  
+  </script>
+</body>
+</html>

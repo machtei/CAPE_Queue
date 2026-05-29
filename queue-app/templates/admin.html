@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Queue Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f11;
+      --surface: #1a1a1f;
+      --border: #2e2e38;
+      --text: #f0eff6;
+      --muted: #7a7a8c;
+      --green: #3de87a;
+      --red: #ff5c5c;
+      --accent: #7c6af5;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 2rem;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    h1 {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.8rem;
+    }
+
+    .meta {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .live-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: var(--green);
+      border-radius: 50%;
+      margin-right: 6px;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    a.logout {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.85rem;
+      border: 1px solid var(--border);
+      padding: 0.4rem 0.9rem;
+      border-radius: 8px;
+      transition: color 0.2s;
+    }
+
+    a.logout:hover { color: var(--text); }
+
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--green);
+      border-radius: 14px;
+      padding: 1rem 1.5rem;
+      display: inline-block;
+      margin-bottom: 2rem;
+      min-width: 150px;
+    }
+
+    .stat-number {
+      font-family: 'DM Serif Display', serif;
+      font-size: 2rem;
+      color: var(--green);
+    }
+
+    .stat-label { color: var(--muted); font-size: 0.85rem; }
+
+    .queue-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    .queue-item {
+      background: var(--surface);
+      border: 1px solid var(--green);
+      border-radius: 14px;
+      padding: 1rem 1.4rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .item-left {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .position {
+      color: var(--muted);
+      font-size: 0.85rem;
+      width: 24px;
+      text-align: right;
+    }
+
+    .name { font-weight: 500; font-size: 1rem; }
+
+    .hand-badge {
+      font-size: 0.78rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 6px;
+      background: rgba(61, 232, 122, 0.15);
+      color: var(--green);
+    }
+
+    .remove-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 0.4rem 0.8rem;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-family: 'DM Sans', sans-serif;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .remove-btn:hover {
+      border-color: var(--red);
+      color: var(--red);
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 4rem 2rem;
+      font-size: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📋 Queue Dashboard</h1>
+    <div class="meta">
+      <span><span class="live-dot"></span>Live</span>
+      <a class="logout" href="/admin/logout">Log out</a>
+    </div>
+  </header>
+
+  <div class="stat">
+    <div class="stat-number" id="hand-count">0</div>
+    <div class="stat-label">✋ Hands Raised</div>
+  </div>
+
+  <div class="queue-list" id="queue-list">
+    <div class="empty">No hands raised yet</div>
+  </div>
+
+  <script>
+    // Store last known state as a string for cheap comparison
+    let lastSnapshot = '';
+
+    async function fetchQueue() {
+      try {
+        const res = await fetch('/api/queue');
+        if (res.status === 401) { location.href = '/admin'; return; }
+        const data = await res.json();
+
+        // Only re-render if something actually changed
+        const snapshot = JSON.stringify(data);
+        if (snapshot === lastSnapshot) return;
+        lastSnapshot = snapshot;
+
+        renderQueue(data);
+      } catch (e) {
+        console.error('Failed to fetch queue', e);
+      }
+    }
+
+    function renderQueue(data) {
+      document.getElementById('hand-count').textContent = data.length;
+
+      const list = document.getElementById('queue-list');
+
+      if (data.length === 0) {
+        list.innerHTML = '<div class="empty">No hands raised yet</div>';
+        return;
+      }
+
+      list.innerHTML = data.map((p, i) => `
+        <div class="queue-item" id="item-${p.id}">
+          <div class="item-left">
+            <span class="position">${i + 1}</span>
+            <span class="name">${escapeHtml(p.name)}</span>
+            <span class="hand-badge">✋ Hand Raised</span>
+          </div>
+          <button class="remove-btn" onclick="lowerHand(${p.id})">Lower Hand</button>
+        </div>
+      `).join('');
+    }
+
+    async function lowerHand(id) {
+      await fetch('/admin/lower', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      // Force refresh immediately
+      lastSnapshot = '';
+      fetchQueue();
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    fetchQueue();
+    setInterval(fetchQueue, 2000);
+  </script>
+</body>
+</html>
